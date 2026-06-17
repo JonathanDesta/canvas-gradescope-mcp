@@ -33,10 +33,24 @@ cp .env.example .env        # Windows PowerShell: copy .env.example .env
 
 - `CANVAS_BASE_URL` — your UChicago Canvas domain. Confirm it from the browser
   URL when you're logged into Canvas (likely `https://canvas.uchicago.edu`).
-- `CANVAS_TOKEN` — a personal access token. In Canvas:
-  **Account → Settings → Approved Integrations → "+ New Access Token"**.
-  If UChicago has disabled student self-service tokens, the self-test reports a
-  clear 401 instead of failing silently.
+- Canvas auth — set **one** of:
+  - `CANVAS_TOKEN` — a personal access token
+    (**Account → Settings → Approved Integrations → "+ New Access Token"**).
+    **UChicago has disabled student self-service tokens** (the button is greyed
+    out with a "your administrators have limited your ability to generate a
+    token" message), so this is usually only available if an admin makes one
+    for you.
+  - `CANVAS_SESSION` — **the fallback for the disabled-token case.** Reuse your
+    logged-in browser session:
+    1. Log into Canvas in your browser.
+    2. Open DevTools (F12) → **Network** tab, then reload the page.
+    3. Click any request to the Canvas domain → **Request Headers**.
+    4. Copy the **entire** value of the `Cookie:` header (one long line) and
+       paste it into `CANVAS_SESSION` in `.env`.
+
+  The session cookie expires when you log out and after Canvas's idle timeout,
+  so you'll re-copy it occasionally. The server detects an expired/invalid
+  session and tells you to refresh it rather than returning garbage.
 
 ### Gradescope config (optional)
 

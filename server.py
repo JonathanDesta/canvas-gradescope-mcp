@@ -53,6 +53,7 @@ def _canvas() -> CanvasClient:
     return CanvasClient(
         base_url=os.environ.get("CANVAS_BASE_URL", ""),
         token=os.environ.get("CANVAS_TOKEN", ""),
+        session_cookie=os.environ.get("CANVAS_SESSION", ""),
     )
 
 
@@ -411,6 +412,7 @@ def selftest() -> int:
     print("[Canvas] base_url:", os.environ.get("CANVAS_BASE_URL") or "(unset)")
     try:
         with _canvas() as c:
+            print(f"[Canvas] auth mode: {c.auth_mode}")
             who = c.whoami()
         print(f"[Canvas] authenticated as: {who.get('name')} <{who.get('primary_email', '?')}>")
         courses = _canvas_list_courses()

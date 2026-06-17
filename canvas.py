@@ -24,26 +24,42 @@ class CanvasError(Exception):
 
 
 class CanvasClient:
-    def __init__(self, base_url: str, token: str, *, timeout: float = 30.0):
+    def __init__(
+        self,
+        base_url: str,
+        token: str = "",
+        *,
+        session_cookie: str = "",
+        timeout: float = 30.0,
+    ):
         if not base_url:
             raise CanvasError(
                 "CANVAS_BASE_URL is not set. Put your UChicago Canvas domain "
                 "(e.g. https://canvas.uchicago.edu) in .env."
             )
-        if not token:
+        if not token and not session_cookie:
             raise CanvasError(
-                "CANVAS_TOKEN is not set. Generate one in Canvas: "
-                "Account -> Settings -> Approved Integrations -> '+ New Access Token', "
-                "then put it in .env."
+                "No Canvas auth configured. Set CANVAS_TOKEN, or (since UChicago "
+                "has disabled student self-service tokens) set CANVAS_SESSION to "
+                "the Cookie header copied from your logged-in browser. See README."
             )
         self.base_url = base_url.rstrip("/")
+        headers = {
+            "User-Agent": USER_AGENT,
+            "Accept": "application/json",
+        }
+        if token:
+            # Preferred: official personal access token.
+            self.auth_mode = "token"
+            headers["Authorization"] = f"Bearer {token}"
+        else:
+            # Fallback: reuse the browser session. session_cookie is the raw
+            # Cookie request header copied from a logged-in Canvas tab.
+            self.auth_mode = "cookie"
+            headers["Cookie"] = session_cookie.strip()
         self._client = httpx.Client(
             base_url=f"{self.base_url}/api/v1",
-            headers={
-                "Authorization": f"Bearer {token}",
-                "User-Agent": USER_AGENT,
-                "Accept": "application/json",
-            },
+            headers=headers,
             timeout=timeout,
             follow_redirects=True,
         )
@@ -59,14 +75,36 @@ class CanvasClient:
 
     # ---- low-level ---------------------------------------------------------
 
+    def _auth_failed_msg(self) -> str:
+        if self.auth_mode == "cookie":
+            return (
+                "Canvas rejected the session cookie (expired or invalid). Re-copy "
+                "the Cookie header from a freshly logged-in Canvas tab into "
+                "CANVAS_SESSION. Browser sessions expire on logout and after a "
+                "timeout, so this needs an occasional refresh."
+            )
+        return (
+            "Canvas returned 401 Unauthorized. Your token is invalid/expired, "
+            "or UChicago has disabled student self-service access tokens. If you "
+            "can't generate a token, use the CANVAS_SESSION cookie fallback (see README)."
+        )
+
+    def _check_not_login_page(self, resp: httpx.Response) -> None:
+        """Cookie expiry redirects to an HTML login page with a 200 status.
+
+        Detect that (instead of returning unparseable HTML) so the user gets a
+        clear 'refresh your cookie' message.
+        """
+        ctype = resp.headers.get("Content-Type", "")
+        if "application/json" in ctype:
+            return
+        final = str(resp.url).lower()
+        if "/login" in final or "saml" in final or "text/html" in ctype:
+            raise CanvasError(self._auth_failed_msg())
+
     def _raise_for_status(self, resp: httpx.Response) -> None:
         if resp.status_code == 401:
-            raise CanvasError(
-                "Canvas returned 401 Unauthorized. Your token is invalid/expired, "
-                "or UChicago has disabled student self-service access tokens. "
-                "Re-generate the token in Account -> Settings -> Approved Integrations, "
-                "and if that's not available, contact UChicago IT about API access."
-            )
+            raise CanvasError(self._auth_failed_msg())
         if resp.status_code == 403:
             raise CanvasError(
                 "Canvas returned 403 Forbidden. The token is valid but lacks "
@@ -88,6 +126,7 @@ class CanvasClient:
         except httpx.HTTPError as exc:
             raise CanvasError(f"Network error talking to Canvas: {exc}") from exc
         self._raise_for_status(resp)
+        self._check_not_login_page(resp)
         return resp.json()
 
     def get_paginated(
@@ -110,6 +149,7 @@ class CanvasClient:
             except httpx.HTTPError as exc:
                 raise CanvasError(f"Network error talking to Canvas: {exc}") from exc
             self._raise_for_status(resp)
+            self._check_not_login_page(resp)
             data = resp.json()
             if isinstance(data, list):
                 results.extend(data)
