@@ -36,12 +36,10 @@ cp .env.example .env        # Windows PowerShell: copy .env.example .env
 - Canvas auth — set **one** of:
   - `CANVAS_TOKEN` — a personal access token
     (**Account → Settings → Approved Integrations → "+ New Access Token"**).
-    **UChicago has disabled student self-service tokens** (the button is greyed
-    out with a "your administrators have limited your ability to generate a
-    token" message), so this is usually only available if an admin makes one
-    for you.
-  - `CANVAS_SESSION` — **the fallback for the disabled-token case.** Reuse your
-    logged-in browser session:
+    This is the preferred option. Some schools, including UChicago, limit
+    student-created tokens, so you may need to ask an administrator for one.
+  - `CANVAS_SESSION` — your own logged-in browser session, for accounts without
+    a token. Check your school's IT policy before using this option:
     1. Log into Canvas in your browser.
     2. Open DevTools (F12) → **Network** tab, then reload the page.
     3. Click any request to the Canvas domain → **Request Headers**.
